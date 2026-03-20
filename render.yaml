@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: casa-clara
+    runtime: docker
+    plan: free
+    autoDeployTrigger: commit
+    healthCheckPath: /login
+    envVars:
+      - key: PGHOST
+        sync: false
+      - key: PGPORT
+        sync: false
+      - key: PGDATABASE
+        sync: false
+      - key: PGUSER
+        sync: false
+      - key: PGPASSWORD
+        sync: false

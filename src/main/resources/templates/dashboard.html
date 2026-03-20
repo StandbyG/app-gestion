@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel | Casa Clara</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body class="dashboard-body">
+<header class="topbar">
+    <div>
+        <p class="eyebrow">Casa Clara</p>
+        <h1 th:text="'Hola, ' + ${user.name}">Hola</h1>
+        <p class="subtle">Tu tablero personal para tomar decisiones con mas calma.</p>
+    </div>
+
+    <div class="topbar-actions">
+        <form th:action="@{/dashboard}" method="get" class="period-form">
+            <input type="month" name="period" th:value="${selectedPeriod}">
+            <button type="submit" class="btn ghost">Ver mes</button>
+        </form>
+        <form th:action="@{/logout}" method="post">
+            <button type="submit" class="btn ghost">Salir</button>
+        </form>
+    </div>
+</header>
+
+<main class="dashboard-grid">
+    <section class="panel panel-form">
+        <div class="panel-heading">
+            <p class="eyebrow">Nuevo movimiento</p>
+            <h2>Registrar ingreso o gasto</h2>
+        </div>
+
+        <div class="alert success" th:if="${successMessage}" th:text="${successMessage}"></div>
+
+        <form th:action="@{/entries}" th:object="${entryForm}" method="post" class="stack">
+            <label>
+                <span>Tipo</span>
+                <select th:field="*{type}">
+                    <option th:value="${T(com.finanzas.app.model.EntryType).INGRESO}">Ingreso</option>
+                    <option th:value="${T(com.finanzas.app.model.EntryType).GASTO}">Gasto</option>
+                </select>
+                <small class="field-error" th:if="${#fields.hasErrors('type')}" th:errors="*{type}"></small>
+            </label>
+
+            <label>
+                <span>Categoria</span>
+                <input type="text" th:field="*{category}" placeholder="Ej. Sueldo, Comida, Transporte">
+                <small class="field-error" th:if="${#fields.hasErrors('category')}" th:errors="*{category}"></small>
+            </label>
+
+            <label>
+                <span>Descripcion</span>
+                <input type="text" th:field="*{description}" placeholder="Detalle del movimiento">
+                <small class="field-error" th:if="${#fields.hasErrors('description')}" th:errors="*{description}"></small>
+            </label>
+
+            <div class="two-columns">
+                <label>
+                    <span>Monto</span>
+                    <input type="number" step="0.01" min="0.01" th:field="*{amount}" placeholder="0.00">
+                    <small class="field-error" th:if="${#fields.hasErrors('amount')}" th:errors="*{amount}"></small>
+                </label>
+
+                <label>
+                    <span>Fecha</span>
+                    <input type="date" th:field="*{entryDate}">
+                    <small class="field-error" th:if="${#fields.hasErrors('entryDate')}" th:errors="*{entryDate}"></small>
+                </label>
+            </div>
+
+            <button type="submit" class="btn primary">Guardar movimiento</button>
+        </form>
+    </section>
+
+    <section class="panel panel-summary">
+        <div class="panel-heading">
+            <p class="eyebrow" th:text="${summary.period}">2026-03</p>
+            <h2>Resumen del mes</h2>
+        </div>
+
+        <div class="metrics">
+            <article class="metric income">
+                <span>Ingresos</span>
+                <strong th:text="${'S/ ' + #numbers.formatDecimal(summary.income, 1, 'COMMA', 2, 'POINT')}">S/ 0.00</strong>
+            </article>
+            <article class="metric expense">
+                <span>Gastos</span>
+                <strong th:text="${'S/ ' + #numbers.formatDecimal(summary.expense, 1, 'COMMA', 2, 'POINT')}">S/ 0.00</strong>
+            </article>
+            <article class="metric balance">
+                <span>Balance</span>
+                <strong th:text="${'S/ ' + #numbers.formatDecimal(summary.balance, 1, 'COMMA', 2, 'POINT')}">S/ 0.00</strong>
+            </article>
+        </div>
+
+        <div class="category-block">
+            <h3>Gastos por categoria</h3>
+            <div th:if="${#lists.isEmpty(summary.expensesByCategory)}" class="empty-state">
+                No hay gastos registrados en este mes.
+            </div>
+            <div th:unless="${#lists.isEmpty(summary.expensesByCategory)}" class="category-list">
+                <article class="category-item" th:each="item : ${summary.expensesByCategory}">
+                    <span th:text="${item.category}">Categoria</span>
+                    <strong th:text="${'S/ ' + #numbers.formatDecimal(item.total, 1, 'COMMA', 2, 'POINT')}">S/ 0.00</strong>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <section class="panel panel-history">
+        <div class="panel-heading">
+            <p class="eyebrow">Movimientos recientes</p>
+            <h2>Ultimos 10 registros</h2>
+        </div>
+
+        <div th:if="${#lists.isEmpty(summary.recentEntries)}" class="empty-state">
+            Aun no tienes movimientos. Registra el primero en el formulario.
+        </div>
+
+        <div th:unless="${#lists.isEmpty(summary.recentEntries)}" class="history-list">
+            <article class="history-item" th:each="entry : ${summary.recentEntries}">
+                <div>
+                    <p class="history-title" th:text="${entry.description}">Descripcion</p>
+                    <p class="history-meta">
+                        <span th:text="${entry.category}">Categoria</span>
+                        <span>-</span>
+                        <span th:text="${entry.entryDate}">2026-03-19</span>
+                    </p>
+                </div>
+                <strong th:classappend="${entry.type.name() == 'INGRESO'} ? ' positive' : ' negative'"
+                        th:text="${(entry.type.name() == 'INGRESO' ? '+ S/ ' : '- S/ ') + #numbers.formatDecimal(entry.amount, 1, 'COMMA', 2, 'POINT')}">
+                    S/ 0.00
+                </strong>
+            </article>
+        </div>
+    </section>
+</main>
+</body>
+</html>

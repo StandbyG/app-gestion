@@ -1,0 +1,11 @@
+/.m2/
+/target/
+/out/
+/run.log
+/data/
+/.idea/
+/.vscode/
+*.iml
+*.log
+.DS_Store
+Thumbs.db

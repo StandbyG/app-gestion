@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Registro | Casa Clara</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body class="auth-body">
+<main class="auth-shell">
+    <section class="auth-brand">
+        <p class="eyebrow">Casa Clara</p>
+        <h1>Crea tu espacio financiero en menos de un minuto.</h1>
+        <p class="lead">Cada usuario tiene su propia cuenta y puede registrar sus movimientos desde cualquier navegador en la misma red o desde donde decidas publicar la app.</p>
+    </section>
+
+    <section class="auth-card">
+        <div class="card-header">
+            <p class="eyebrow">Nuevo usuario</p>
+            <h2>Crear cuenta</h2>
+            <p>Empieza con tu nombre, correo y una contrasena simple.</p>
+        </div>
+
+        <div class="alert error" th:if="${registerError}" th:text="${registerError}"></div>
+
+        <form th:action="@{/register}" th:object="${registerForm}" method="post" class="stack">
+            <label>
+                <span>Nombre</span>
+                <input type="text" th:field="*{name}" placeholder="Tu nombre">
+                <small class="field-error" th:if="${#fields.hasErrors('name')}" th:errors="*{name}"></small>
+            </label>
+
+            <label>
+                <span>Correo</span>
+                <input type="email" th:field="*{email}" placeholder="tu@correo.com">
+                <small class="field-error" th:if="${#fields.hasErrors('email')}" th:errors="*{email}"></small>
+            </label>
+
+            <label>
+                <span>Contrasena</span>
+                <input type="password" th:field="*{password}" placeholder="Minimo 6 caracteres">
+                <small class="field-error" th:if="${#fields.hasErrors('password')}" th:errors="*{password}"></small>
+            </label>
+
+            <button type="submit" class="btn primary">Crear cuenta</button>
+        </form>
+
+        <p class="auth-footer">Ya tienes cuenta? <a th:href="@{/login}">Ingresa aqui</a></p>
+    </section>
+</main>
+</body>
+</html>
