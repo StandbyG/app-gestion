@@ -29,6 +29,14 @@ public class LegacyDataMigrationConfig {
                         .orElseGet(() -> accountRepository.save(new Account(user, "General", AccountType.EFECTIVO, "#c7663b")));
                 jdbcTemplate.update("update finance_entries set account_id = ? where user_id = ? and account_id is null", defaultAccount.getId(), user.getId());
             }
+
+            jdbcTemplate.execute("create index if not exists idx_finance_entries_account_id on finance_entries(account_id)");
+            if (!foreignKeyExists(jdbcTemplate, "finance_entries", "fk_finance_entries_account")) {
+                jdbcTemplate.execute("alter table finance_entries add constraint fk_finance_entries_account foreign key (account_id) references accounts(id)");
+            }
+            if (columnAllowsNull(jdbcTemplate, "finance_entries", "account_id")) {
+                jdbcTemplate.execute("alter table finance_entries alter column account_id set not null");
+            }
         };
     }
 
@@ -40,5 +48,25 @@ public class LegacyDataMigrationConfig {
                 column
         );
         return count != null && count > 0;
+    }
+
+    private boolean foreignKeyExists(JdbcTemplate jdbcTemplate, String table, String constraintName) {
+        Integer count = jdbcTemplate.queryForObject(
+                "select count(*) from information_schema.table_constraints where table_name = ? and constraint_name = ? and constraint_type = 'FOREIGN KEY'",
+                Integer.class,
+                table,
+                constraintName
+        );
+        return count != null && count > 0;
+    }
+
+    private boolean columnAllowsNull(JdbcTemplate jdbcTemplate, String table, String column) {
+        String nullable = jdbcTemplate.queryForObject(
+                "select is_nullable from information_schema.columns where table_name = ? and column_name = ?",
+                String.class,
+                table,
+                column
+        );
+        return nullable == null || "YES".equalsIgnoreCase(nullable);
     }
 }

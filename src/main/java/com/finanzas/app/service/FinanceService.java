@@ -32,11 +32,19 @@ import com.finanzas.app.view.GoalStatusView;
 import com.finanzas.app.view.LoanStatusView;
 import com.finanzas.app.view.MonthlySummaryView;
 import com.finanzas.app.view.TrendPointView;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Predicate;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
@@ -51,13 +59,15 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 @Service
 public class FinanceService {
+    private static final int HISTORY_PAGE_SIZE = 20;
+    private static final Sort HISTORY_SORT = Sort.by(Sort.Order.desc("entryDate"), Sort.Order.desc("id"));
+
     private final FinanceEntryRepository financeEntryRepository;
     private final AccountRepository accountRepository;
     private final BudgetRepository budgetRepository;
@@ -143,11 +153,28 @@ public class FinanceService {
         return form;
     }
 
-    public MonthlySummaryView buildSummary(User user, YearMonth period, EntryFilterForm filter) {
+    public GoalForm buildGoalForm(User user, Long goalId) {
+        if (goalId == null) {
+            return blankGoalForm();
+        }
+
+        SavingsGoal goal = savingsGoalRepository.findByIdAndUser(goalId, user)
+                .orElseThrow(() -> new IllegalArgumentException("Meta no encontrada."));
+        GoalForm form = new GoalForm();
+        form.setId(goal.getId());
+        form.setName(goal.getName());
+        form.setTargetAmount(goal.getTargetAmount());
+        form.setCurrentAmount(goal.getCurrentAmount());
+        form.setTargetDate(goal.getTargetDate());
+        return form;
+    }
+
+    public MonthlySummaryView buildSummary(User user, YearMonth period, EntryFilterForm filter, int requestedPage) {
         ensureDefaultAccount(user);
+        normalizeFilter(filter);
+
         List<FinanceEntry> monthEntries = financeEntryRepository.findByUserAndEntryDateBetweenOrderByEntryDateDescIdDesc(user, period.atDay(1), period.atEndOfMonth());
         List<FinanceEntry> allEntries = financeEntryRepository.findByUserOrderByEntryDateDescIdDesc(user);
-        List<FinanceEntry> filtered = allEntries.stream().filter(matchesFilter(filter)).toList();
 
         BigDecimal income = sumByType(monthEntries, EntryType.INGRESO);
         BigDecimal expense = sumByType(monthEntries, EntryType.GASTO);
@@ -163,14 +190,37 @@ public class FinanceService {
                 .sorted(Comparator.comparing(CategoryTotalView::total).reversed())
                 .toList();
 
-        List<EntryListItemView> filteredViews = filtered.stream().limit(40).map(this::toEntryView).toList();
+        Page<FinanceEntry> filteredPage = findFilteredEntriesPage(user, filter, requestedPage);
+        Map<YearMonth, Boolean> lockedCache = new HashMap<>();
+        List<EntryListItemView> filteredViews = filteredPage.getContent().stream()
+                .map(entry -> toEntryView(user, entry, lockedCache))
+                .toList();
+
         List<BudgetStatusView> budgets = buildBudgetStatuses(user, period, monthEntries);
         List<GoalStatusView> goals = savingsGoalRepository.findByUserOrderByTargetDateAscNameAsc(user).stream().map(this::toGoalStatus).toList();
         List<LoanStatusView> loans = buildLoanStatuses(user);
         List<AccountBalanceView> accountBalances = buildAccountBalances(user, allEntries);
         List<TrendPointView> trend = buildTrend(user, period);
 
-        return new MonthlySummaryView(period, income, expense, income.subtract(expense), categoryTotals, filteredViews, trend, budgets, goals, loans, accountBalances, isMonthClosed(user, period));
+        int totalPages = Math.max(filteredPage.getTotalPages(), 1);
+        int currentPage = filteredPage.getNumber() + 1;
+        return new MonthlySummaryView(
+                period,
+                income,
+                expense,
+                income.subtract(expense),
+                categoryTotals,
+                filteredViews,
+                trend,
+                budgets,
+                goals,
+                loans,
+                accountBalances,
+                isMonthClosed(user, period),
+                currentPage,
+                totalPages,
+                filteredPage.getTotalElements()
+        );
     }
 
     public Budget saveBudget(User user, BudgetForm form) {
@@ -228,9 +278,9 @@ public class FinanceService {
     }
 
     public byte[] exportEntriesCsv(User user, EntryFilterForm filter) {
+        normalizeFilter(filter);
         StringBuilder builder = new StringBuilder("fecha,tipo,cuenta,categoria,descripcion,monto\n");
-        financeEntryRepository.findByUserOrderByEntryDateDescIdDesc(user).stream()
-                .filter(matchesFilter(filter))
+        financeEntryRepository.findAll(buildFilterSpec(user, filter), HISTORY_SORT)
                 .forEach(entry -> builder.append(entry.getEntryDate()).append(',')
                         .append(entry.getType()).append(',')
                         .append(escape(accountName(entry))).append(',')
@@ -241,10 +291,10 @@ public class FinanceService {
     }
 
     public byte[] exportEntriesPdf(User user, EntryFilterForm filter) {
-        List<EntryListItemView> entries = financeEntryRepository.findByUserOrderByEntryDateDescIdDesc(user).stream()
-                .filter(matchesFilter(filter))
+        normalizeFilter(filter);
+        List<EntryListItemView> entries = financeEntryRepository.findAll(buildFilterSpec(user, filter), HISTORY_SORT).stream()
                 .limit(30)
-                .map(this::toEntryView)
+                .map(entry -> new EntryListItemView(entry.getId(), entry.getEntryDate(), entry.getType(), entry.getCategory(), entry.getDescription(), accountName(entry), entry.getAccount() == null ? "#8d4323" : entry.getAccount().getColor(), entry.getAmount(), false))
                 .toList();
 
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
@@ -307,6 +357,10 @@ public class FinanceService {
         return new EntryFilterForm();
     }
 
+    public int historyPageSize() {
+        return HISTORY_PAGE_SIZE;
+    }
+
     private List<TrendPointView> buildTrend(User user, YearMonth period) {
         List<TrendPointView> points = new ArrayList<>();
         for (int i = 5; i >= 0; i--) {
@@ -323,7 +377,8 @@ public class FinanceService {
         if (amount == null) {
             return 8;
         }
-        return Math.max(amount.divide(BigDecimal.TEN, 0, RoundingMode.HALF_UP).intValue(), 8);
+        int scaled = amount.divide(BigDecimal.TEN, 0, RoundingMode.HALF_UP).intValue();
+        return Math.min(Math.max(scaled, 8), 76);
     }
 
     private List<BudgetStatusView> buildBudgetStatuses(User user, YearMonth period, List<FinanceEntry> monthEntries) {
@@ -344,11 +399,11 @@ public class FinanceService {
     }
 
     private List<LoanStatusView> buildLoanStatuses(User user) {
-        return loanRepository.findByUserOrderByDueDateAscStartDateDesc(user).stream()
+        List<Loan> loans = loanRepository.findByUserOrderByDueDateAscStartDateDesc(user);
+        Map<Long, BigDecimal> paidByLoanId = loadPaidAmountsByLoanId(user);
+        return loans.stream()
                 .map(loan -> {
-                    BigDecimal paid = loanPaymentRepository.findByLoanOrderByPaymentDateAscIdAsc(loan).stream()
-                            .map(LoanPayment::getAmount)
-                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+                    BigDecimal paid = paidByLoanId.getOrDefault(loan.getId(), BigDecimal.ZERO);
                     BigDecimal outstanding = loan.getPrincipalAmount().subtract(paid).max(BigDecimal.ZERO);
                     String status;
                     if (outstanding.compareTo(BigDecimal.ZERO) == 0 || loan.isClosed()) {
@@ -387,32 +442,103 @@ public class FinanceService {
         return new GoalStatusView(goal.getId(), goal.getName(), goal.getTargetAmount(), goal.getCurrentAmount(), goal.getTargetDate(), percent);
     }
 
-    private EntryListItemView toEntryView(FinanceEntry entry) {
+    private EntryListItemView toEntryView(User user, FinanceEntry entry, Map<YearMonth, Boolean> lockedCache) {
         String accountName = accountName(entry);
         String accountColor = entry.getAccount() == null ? "#8d4323" : entry.getAccount().getColor();
-        return new EntryListItemView(entry.getId(), entry.getEntryDate(), entry.getType(), entry.getCategory(), entry.getDescription(), accountName, accountColor, entry.getAmount());
+        YearMonth entryPeriod = YearMonth.from(entry.getEntryDate());
+        boolean locked = lockedCache.computeIfAbsent(entryPeriod, period -> isMonthClosed(user, period));
+        return new EntryListItemView(entry.getId(), entry.getEntryDate(), entry.getType(), entry.getCategory(), entry.getDescription(), accountName, accountColor, entry.getAmount(), locked);
     }
 
     private String accountName(FinanceEntry entry) {
         return entry.getAccount() == null ? "General" : entry.getAccount().getName();
     }
 
-    private Predicate<FinanceEntry> matchesFilter(EntryFilterForm filter) {
-        return entry -> (filter.getFromDate() == null || !entry.getEntryDate().isBefore(filter.getFromDate()))
-                && (filter.getToDate() == null || !entry.getEntryDate().isAfter(filter.getToDate()))
-                && (filter.getCategory() == null || filter.getCategory().isBlank() || entry.getCategory().toLowerCase().contains(filter.getCategory().trim().toLowerCase()))
-                && (filter.getType() == null || entry.getType() == filter.getType())
-                && (filter.getAccountId() == null || (entry.getAccount() != null && Objects.equals(entry.getAccount().getId(), filter.getAccountId())))
-                && (filter.getMinAmount() == null || entry.getAmount().compareTo(filter.getMinAmount()) >= 0)
-                && (filter.getMaxAmount() == null || entry.getAmount().compareTo(filter.getMaxAmount()) <= 0)
-                && (filter.getQ() == null || filter.getQ().isBlank() || (entry.getDescription() + " " + entry.getCategory() + " " + accountName(entry)).toLowerCase().contains(filter.getQ().trim().toLowerCase()));
+    private Page<FinanceEntry> findFilteredEntriesPage(User user, EntryFilterForm filter, int requestedPage) {
+        int safePage = Math.max(requestedPage, 1);
+        Specification<FinanceEntry> specification = buildFilterSpec(user, filter);
+        Pageable pageable = PageRequest.of(safePage - 1, HISTORY_PAGE_SIZE, HISTORY_SORT);
+        Page<FinanceEntry> page = financeEntryRepository.findAll(specification, pageable);
+        if (safePage > 1 && page.getTotalPages() > 0 && page.getContent().isEmpty()) {
+            pageable = PageRequest.of(page.getTotalPages() - 1, HISTORY_PAGE_SIZE, HISTORY_SORT);
+            page = financeEntryRepository.findAll(specification, pageable);
+        }
+        return page;
+    }
+
+    private Specification<FinanceEntry> buildFilterSpec(User user, EntryFilterForm filter) {
+        return (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("user"), user));
+
+            if (filter.getFromDate() != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("entryDate"), filter.getFromDate()));
+            }
+            if (filter.getToDate() != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("entryDate"), filter.getToDate()));
+            }
+            if (hasText(filter.getCategory())) {
+                predicates.add(cb.like(cb.lower(root.get("category")), contains(filter.getCategory())));
+            }
+            if (filter.getType() != null) {
+                predicates.add(cb.equal(root.get("type"), filter.getType()));
+            }
+            if (filter.getAccountId() != null) {
+                Join<FinanceEntry, Account> accountJoin = root.join("account", JoinType.LEFT);
+                predicates.add(cb.equal(accountJoin.get("id"), filter.getAccountId()));
+            }
+            if (filter.getMinAmount() != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("amount"), filter.getMinAmount()));
+            }
+            if (filter.getMaxAmount() != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("amount"), filter.getMaxAmount()));
+            }
+            if (hasText(filter.getQ())) {
+                String queryText = contains(filter.getQ());
+                Join<FinanceEntry, Account> accountJoin = root.join("account", JoinType.LEFT);
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("description")), queryText),
+                        cb.like(cb.lower(root.get("category")), queryText),
+                        cb.like(cb.lower(cb.coalesce(accountJoin.get("name"), "general")), queryText)
+                ));
+            }
+
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+    }
+
+    private void normalizeFilter(EntryFilterForm filter) {
+        if (filter == null) {
+            return;
+        }
+        if (filter.getFromDate() != null && filter.getToDate() != null && filter.getFromDate().isAfter(filter.getToDate())) {
+            LocalDate from = filter.getFromDate();
+            filter.setFromDate(filter.getToDate());
+            filter.setToDate(from);
+        }
+        if (filter.getMinAmount() != null && filter.getMaxAmount() != null && filter.getMinAmount().compareTo(filter.getMaxAmount()) > 0) {
+            BigDecimal min = filter.getMinAmount();
+            filter.setMinAmount(filter.getMaxAmount());
+            filter.setMaxAmount(min);
+        }
+    }
+
+    private String contains(String value) {
+        return "%" + value.trim().toLowerCase(Locale.ROOT) + "%";
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private Map<Long, BigDecimal> loadPaidAmountsByLoanId(User user) {
+        return loanPaymentRepository.sumAmountsByUser(user).stream()
+                .collect(Collectors.toMap(LoanPaymentRepository.LoanPaymentTotal::getLoanId, LoanPaymentRepository.LoanPaymentTotal::getPaidAmount));
     }
 
     private BigDecimal calculateOutstanding(Loan loan) {
-        BigDecimal paid = loanPaymentRepository.findByLoanOrderByPaymentDateAscIdAsc(loan).stream()
-                .map(LoanPayment::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return loan.getPrincipalAmount().subtract(paid).max(BigDecimal.ZERO);
+        BigDecimal paid = loanPaymentRepository.sumAmountByLoan(loan);
+        return loan.getPrincipalAmount().subtract(paid == null ? BigDecimal.ZERO : paid).max(BigDecimal.ZERO);
     }
 
     private BigDecimal sumByType(List<FinanceEntry> entries, EntryType type) {

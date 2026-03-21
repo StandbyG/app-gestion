@@ -16,6 +16,9 @@ public record MonthlySummaryView(
         List<GoalStatusView> goals,
         List<LoanStatusView> loans,
         List<AccountBalanceView> accountBalances,
-        boolean monthClosed
+        boolean monthClosed,
+        int currentPage,
+        int totalPages,
+        long totalFilteredEntries
 ) {
 }

@@ -20,6 +20,7 @@
         </form>
         <form th:action="@{/months/close}" method="post">
             <input type="hidden" name="period" th:value="${selectedPeriod}">
+            <input type="hidden" name="page" th:value="${selectedPage}">
             <button type="submit" class="btn ghost" th:disabled="${summary.monthClosed}">Cerrar mes</button>
         </form>
         <form th:action="@{/logout}" method="post">
@@ -80,40 +81,50 @@
                     <p class="eyebrow">Movimientos</p>
                     <h2 th:text="${entryForm.id == null ? 'Registrar movimiento' : 'Editar movimiento'}">Registrar</h2>
                 </div>
-                <a class="btn ghost" th:if="${entryForm.id != null}" th:href="@{/dashboard(period=${selectedPeriod})}">Cancelar edicion</a>
+                <a class="btn ghost" th:if="${entryForm.id != null}" th:href="@{/dashboard(period=${selectedPeriod},page=${selectedPage},fromDate=${filterForm.fromDate},toDate=${filterForm.toDate},category=${filterForm.category},type=${filterForm.type},accountId=${filterForm.accountId},minAmount=${filterForm.minAmount},maxAmount=${filterForm.maxAmount},q=${filterForm.q})}">Cancelar edicion</a>
             </div>
             <form th:action="@{/entries}" th:object="${entryForm}" method="post" class="stack compact card-form">
                 <input type="hidden" th:field="*{id}">
+                <input type="hidden" name="page" th:value="${selectedPage}">
+                <div class="form-errors" th:if="${#fields.hasErrors('*')}">
+                    <p th:each="err : ${#fields.errors('*')}" th:text="${err}">Error</p>
+                </div>
                 <div class="three-columns">
                     <label>
                         <span>Tipo</span>
                         <select th:field="*{type}">
                             <option th:each="type : ${entryTypes}" th:value="${type}" th:text="${type}"></option>
                         </select>
+                        <small class="field-error" th:if="${#fields.hasErrors('type')}" th:errors="*{type}"></small>
                     </label>
                     <label>
                         <span>Cuenta</span>
                         <select th:field="*{accountId}">
                             <option th:each="account : ${accounts}" th:value="${account.id}" th:text="${account.name}"></option>
                         </select>
+                        <small class="field-error" th:if="${#fields.hasErrors('accountId')}" th:errors="*{accountId}"></small>
                     </label>
                     <label>
                         <span>Fecha</span>
                         <input type="date" th:field="*{entryDate}">
+                        <small class="field-error" th:if="${#fields.hasErrors('entryDate')}" th:errors="*{entryDate}"></small>
                     </label>
                 </div>
                 <div class="three-columns">
                     <label>
                         <span>Categoria</span>
                         <input type="text" th:field="*{category}" placeholder="Comida, Sueldo, Transporte">
+                        <small class="field-error" th:if="${#fields.hasErrors('category')}" th:errors="*{category}"></small>
                     </label>
                     <label>
                         <span>Descripcion</span>
                         <input type="text" th:field="*{description}" placeholder="Detalle del movimiento">
+                        <small class="field-error" th:if="${#fields.hasErrors('description')}" th:errors="*{description}"></small>
                     </label>
                     <label>
                         <span>Monto</span>
                         <input type="number" th:field="*{amount}" step="0.01" min="0.01">
+                        <small class="field-error" th:if="${#fields.hasErrors('amount')}" th:errors="*{amount}"></small>
                     </label>
                 </div>
                 <button type="submit" class="btn primary" th:text="${entryForm.id == null ? 'Guardar movimiento' : 'Actualizar movimiento'}">Guardar</button>
@@ -125,6 +136,7 @@
                 <div>
                     <p class="eyebrow">Historial avanzado</p>
                     <h2>Filtros, edicion, borrado y exportacion</h2>
+                    <p class="history-meta" th:text="${summary.totalFilteredEntries + ' movimientos encontrados · pagina ' + summary.currentPage + ' de ' + summary.totalPages}">0 movimientos</p>
                 </div>
                 <div class="actions-inline">
                     <a class="btn ghost" th:href="@{/exports/entries.csv(fromDate=${filterForm.fromDate},toDate=${filterForm.toDate},category=${filterForm.category},type=${filterForm.type},accountId=${filterForm.accountId},minAmount=${filterForm.minAmount},maxAmount=${filterForm.maxAmount},q=${filterForm.q})}">Excel CSV</a>
@@ -133,6 +145,7 @@
             </div>
             <form th:action="@{/dashboard}" method="get" th:object="${filterForm}" class="stack compact card-form">
                 <input type="hidden" name="period" th:value="${selectedPeriod}">
+                <input type="hidden" name="page" value="1">
                 <div class="filter-grid">
                     <label><span>Desde</span><input type="date" th:field="*{fromDate}"></label>
                     <label><span>Hasta</span><input type="date" th:field="*{toDate}"></label>
@@ -153,7 +166,10 @@
                     <label><span>Monto max</span><input type="number" step="0.01" th:field="*{maxAmount}"></label>
                     <label class="wide"><span>Buscar</span><input type="text" th:field="*{q}" placeholder="categoria, descripcion o cuenta"></label>
                 </div>
-                <button type="submit" class="btn primary">Aplicar filtros</button>
+                <div class="actions-inline">
+                    <button type="submit" class="btn primary">Aplicar filtros</button>
+                    <a class="btn ghost" th:href="@{/dashboard(period=${selectedPeriod})}">Limpiar</a>
+                </div>
             </form>
             <div class="table-shell">
                 <table>
@@ -171,10 +187,12 @@
                         <td th:text="${'S/ ' + #numbers.formatDecimal(entry.amount,1,'COMMA',2,'POINT')}">S/ 0.00</td>
                         <td>
                             <div class="actions-inline">
-                                <a class="btn tiny ghost" th:href="@{/dashboard(period=${selectedPeriod},editEntryId=${entry.id},fromDate=${filterForm.fromDate},toDate=${filterForm.toDate},category=${filterForm.category},type=${filterForm.type},accountId=${filterForm.accountId},minAmount=${filterForm.minAmount},maxAmount=${filterForm.maxAmount},q=${filterForm.q})}">Editar</a>
+                                <a class="btn tiny ghost" th:if="${!entry.locked}" th:href="@{/dashboard(period=${selectedPeriod},page=${selectedPage},editEntryId=${entry.id},fromDate=${filterForm.fromDate},toDate=${filterForm.toDate},category=${filterForm.category},type=${filterForm.type},accountId=${filterForm.accountId},minAmount=${filterForm.minAmount},maxAmount=${filterForm.maxAmount},q=${filterForm.q})}">Editar</a>
+                                <span class="status-pill" th:if="${entry.locked}">Mes cerrado</span>
                                 <form th:action="@{'/entries/' + ${entry.id} + '/delete'}" method="post">
                                     <input type="hidden" name="period" th:value="${selectedPeriod}">
-                                    <button type="submit" class="btn tiny danger" th:disabled="${summary.monthClosed}">Borrar</button>
+                                    <input type="hidden" name="page" th:value="${selectedPage}">
+                                    <button type="submit" class="btn tiny danger" th:disabled="${entry.locked}">Borrar</button>
                                 </form>
                             </div>
                         </td>
@@ -182,12 +200,21 @@
                     </tbody>
                 </table>
             </div>
+            <div class="pagination" th:if="${summary.totalPages > 1}">
+                <a class="btn ghost tiny" th:classappend="${summary.currentPage == 1} ? ' disabled'" th:href="@{/dashboard(period=${selectedPeriod},page=${summary.currentPage - 1},fromDate=${filterForm.fromDate},toDate=${filterForm.toDate},category=${filterForm.category},type=${filterForm.type},accountId=${filterForm.accountId},minAmount=${filterForm.minAmount},maxAmount=${filterForm.maxAmount},q=${filterForm.q})}">Anterior</a>
+                <span class="status-pill" th:text="${'Pagina ' + summary.currentPage + ' de ' + summary.totalPages}">Pagina</span>
+                <a class="btn ghost tiny" th:classappend="${summary.currentPage == summary.totalPages} ? ' disabled'" th:href="@{/dashboard(period=${selectedPeriod},page=${summary.currentPage + 1},fromDate=${filterForm.fromDate},toDate=${filterForm.toDate},category=${filterForm.category},type=${filterForm.type},accountId=${filterForm.accountId},minAmount=${filterForm.minAmount},maxAmount=${filterForm.maxAmount},q=${filterForm.q})}">Siguiente</a>
+            </div>
         </section>
 
         <section class="double-panels">
             <section class="panel section-panel">
                 <div class="panel-heading"><p class="eyebrow">Presupuestos</p><h2>Limites del mes</h2></div>
                 <form th:action="@{/budgets}" th:object="${budgetForm}" method="post" class="stack compact card-form">
+                    <input type="hidden" name="page" th:value="${selectedPage}">
+                    <div class="form-errors" th:if="${#fields.hasErrors('*')}">
+                        <p th:each="err : ${#fields.errors('*')}" th:text="${err}">Error</p>
+                    </div>
                     <div class="three-columns">
                         <label><span>Mes</span><input type="month" th:field="*{period}"></label>
                         <label><span>Categoria</span><input type="text" th:field="*{category}"></label>
@@ -206,22 +233,32 @@
             </section>
 
             <section class="panel section-panel">
-                <div class="panel-heading"><p class="eyebrow">Metas</p><h2>Ahorro y avance</h2></div>
+                <div class="panel-heading split">
+                    <div><p class="eyebrow">Metas</p><h2 th:text="${goalForm.id == null ? 'Ahorro y avance' : 'Editar meta'}">Ahorro y avance</h2></div>
+                    <a class="btn ghost tiny" th:if="${goalForm.id != null}" th:href="@{/dashboard(period=${selectedPeriod},page=${selectedPage},fromDate=${filterForm.fromDate},toDate=${filterForm.toDate},category=${filterForm.category},type=${filterForm.type},accountId=${filterForm.accountId},minAmount=${filterForm.minAmount},maxAmount=${filterForm.maxAmount},q=${filterForm.q})}">Cancelar</a>
+                </div>
                 <form th:action="@{/goals(period=${selectedPeriod})}" th:object="${goalForm}" method="post" class="stack compact card-form">
                     <input type="hidden" th:field="*{id}">
+                    <input type="hidden" name="page" th:value="${selectedPage}">
+                    <div class="form-errors" th:if="${#fields.hasErrors('*')}">
+                        <p th:each="err : ${#fields.errors('*')}" th:text="${err}">Error</p>
+                    </div>
                     <div class="three-columns">
                         <label><span>Meta</span><input type="text" th:field="*{name}"></label>
                         <label><span>Objetivo</span><input type="number" step="0.01" th:field="*{targetAmount}"></label>
                         <label><span>Actual</span><input type="number" step="0.01" th:field="*{currentAmount}"></label>
                     </div>
                     <label><span>Fecha objetivo</span><input type="date" th:field="*{targetDate}"></label>
-                    <button type="submit" class="btn primary">Guardar meta</button>
+                    <button type="submit" class="btn primary" th:text="${goalForm.id == null ? 'Guardar meta' : 'Actualizar meta'}">Guardar meta</button>
                 </form>
                 <div class="list-card" th:if="${#lists.isEmpty(summary.goals)}">Aun no tienes metas registradas.</div>
                 <div class="goal-card" th:each="goal : ${summary.goals}">
                     <div class="goal-row"><strong th:text="${goal.name}">Meta</strong><span th:text="${goal.progressPercent + '%'}">0%</span></div>
                     <div class="progress"><span th:style="${'width:' + goal.progressPercent + '%'}"></span></div>
                     <p th:text="${'S/ ' + #numbers.formatDecimal(goal.currentAmount,1,'COMMA',2,'POINT') + ' de S/ ' + #numbers.formatDecimal(goal.targetAmount,1,'COMMA',2,'POINT')}">avance</p>
+                    <div class="actions-inline">
+                        <a class="btn tiny ghost" th:href="@{/dashboard(period=${selectedPeriod},page=${selectedPage},editGoalId=${goal.id},fromDate=${filterForm.fromDate},toDate=${filterForm.toDate},category=${filterForm.category},type=${filterForm.type},accountId=${filterForm.accountId},minAmount=${filterForm.minAmount},maxAmount=${filterForm.maxAmount},q=${filterForm.q})}">Editar</a>
+                    </div>
                 </div>
             </section>
         </section>
@@ -230,6 +267,10 @@
             <section class="panel section-panel">
                 <div class="panel-heading"><p class="eyebrow">Prestamos</p><h2>Entre ustedes dos</h2></div>
                 <form th:action="@{/loans(period=${selectedPeriod})}" th:object="${loanForm}" method="post" class="stack compact card-form">
+                    <input type="hidden" name="page" th:value="${selectedPage}">
+                    <div class="form-errors" th:if="${#fields.hasErrors('*')}">
+                        <p th:each="err : ${#fields.errors('*')}" th:text="${err}">Error</p>
+                    </div>
                     <div class="three-columns">
                         <label><span>Tipo</span>
                             <select th:field="*{direction}">
@@ -249,6 +290,10 @@
                     <button type="submit" class="btn primary">Registrar prestamo</button>
                 </form>
                 <form th:action="@{/loan-payments(period=${selectedPeriod})}" th:object="${loanPaymentForm}" method="post" class="stack compact subform">
+                    <input type="hidden" name="page" th:value="${selectedPage}">
+                    <div class="form-errors" th:if="${#fields.hasErrors('*')}">
+                        <p th:each="err : ${#fields.errors('*')}" th:text="${err}">Error</p>
+                    </div>
                     <div class="three-columns">
                         <label><span>Prestamo</span>
                             <select th:field="*{loanId}">
@@ -278,6 +323,10 @@
             <section class="panel section-panel">
                 <div class="panel-heading"><p class="eyebrow">Cuentas</p><h2>Saldo por origen</h2></div>
                 <form th:action="@{/accounts(period=${selectedPeriod})}" th:object="${accountForm}" method="post" class="stack compact card-form">
+                    <input type="hidden" name="page" th:value="${selectedPage}">
+                    <div class="form-errors" th:if="${#fields.hasErrors('*')}">
+                        <p th:each="err : ${#fields.errors('*')}" th:text="${err}">Error</p>
+                    </div>
                     <div class="three-columns">
                         <label><span>Nombre</span><input type="text" th:field="*{name}"></label>
                         <label><span>Tipo</span>
@@ -313,5 +362,3 @@
 </main>
 </body>
 </html>
-
-

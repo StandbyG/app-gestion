@@ -38,6 +38,11 @@ public class UserService {
             throw new IllegalArgumentException("Correo o contrasena incorrectos.");
         }
 
+        if (passwordService.needsRehash(user.getPasswordHash())) {
+            user.updatePasswordHash(passwordService.hash(form.getPassword()));
+            user = userRepository.save(user);
+        }
+
         financeService.ensureDefaultAccount(user);
         return user;
     }
