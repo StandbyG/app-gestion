@@ -1,16 +1,6 @@
 package com.finanzas.app.model;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -25,6 +15,10 @@ public class FinanceEntry {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "account_id")
+    private Account account;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -45,8 +39,9 @@ public class FinanceEntry {
     protected FinanceEntry() {
     }
 
-    public FinanceEntry(User user, EntryType type, String category, String description, BigDecimal amount, LocalDate entryDate) {
+    public FinanceEntry(User user, Account account, EntryType type, String category, String description, BigDecimal amount, LocalDate entryDate) {
         this.user = user;
+        this.account = account;
         this.type = type;
         this.category = category;
         this.description = description;
@@ -54,31 +49,21 @@ public class FinanceEntry {
         this.entryDate = entryDate;
     }
 
-    public Long getId() {
-        return id;
+    public void update(Account account, EntryType type, String category, String description, BigDecimal amount, LocalDate entryDate) {
+        this.account = account;
+        this.type = type;
+        this.category = category;
+        this.description = description;
+        this.amount = amount;
+        this.entryDate = entryDate;
     }
 
-    public User getUser() {
-        return user;
-    }
-
-    public EntryType getType() {
-        return type;
-    }
-
-    public String getCategory() {
-        return category;
-    }
-
-    public String getDescription() {
-        return description;
-    }
-
-    public BigDecimal getAmount() {
-        return amount;
-    }
-
-    public LocalDate getEntryDate() {
-        return entryDate;
-    }
+    public Long getId() { return id; }
+    public User getUser() { return user; }
+    public Account getAccount() { return account; }
+    public EntryType getType() { return type; }
+    public String getCategory() { return category; }
+    public String getDescription() { return description; }
+    public BigDecimal getAmount() { return amount; }
+    public LocalDate getEntryDate() { return entryDate; }
 }

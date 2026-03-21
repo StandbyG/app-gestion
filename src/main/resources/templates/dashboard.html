@@ -11,13 +11,16 @@
     <div>
         <p class="eyebrow">Casa Clara</p>
         <h1 th:text="'Hola, ' + ${user.name}">Hola</h1>
-        <p class="subtle">Tu tablero personal para tomar decisiones con mas calma.</p>
+        <p class="subtle">Controla ingresos, gastos, prestamos y metas desde un solo panel.</p>
     </div>
-
     <div class="topbar-actions">
         <form th:action="@{/dashboard}" method="get" class="period-form">
             <input type="month" name="period" th:value="${selectedPeriod}">
             <button type="submit" class="btn ghost">Ver mes</button>
+        </form>
+        <form th:action="@{/months/close}" method="post">
+            <input type="hidden" name="period" th:value="${selectedPeriod}">
+            <button type="submit" class="btn ghost" th:disabled="${summary.monthClosed}">Cerrar mes</button>
         </form>
         <form th:action="@{/logout}" method="post">
             <button type="submit" class="btn ghost">Salir</button>
@@ -25,117 +28,290 @@
     </div>
 </header>
 
-<main class="dashboard-grid">
-    <section class="panel panel-form">
-        <div class="panel-heading">
-            <p class="eyebrow">Nuevo movimiento</p>
-            <h2>Registrar ingreso o gasto</h2>
-        </div>
+<div class="flash-stack">
+    <div class="alert success" th:if="${successMessage}" th:text="${successMessage}"></div>
+    <div class="alert error" th:if="${errorMessage}" th:text="${errorMessage}"></div>
+    <div class="alert warning" th:if="${summary.monthClosed}">Este mes esta cerrado. No puedes editar ni borrar movimientos de este periodo.</div>
+</div>
 
-        <div class="alert success" th:if="${successMessage}" th:text="${successMessage}"></div>
-
-        <form th:action="@{/entries}" th:object="${entryForm}" method="post" class="stack">
-            <label>
-                <span>Tipo</span>
-                <select th:field="*{type}">
-                    <option th:value="${T(com.finanzas.app.model.EntryType).INGRESO}">Ingreso</option>
-                    <option th:value="${T(com.finanzas.app.model.EntryType).GASTO}">Gasto</option>
-                </select>
-                <small class="field-error" th:if="${#fields.hasErrors('type')}" th:errors="*{type}"></small>
-            </label>
-
-            <label>
-                <span>Categoria</span>
-                <input type="text" th:field="*{category}" placeholder="Ej. Sueldo, Comida, Transporte">
-                <small class="field-error" th:if="${#fields.hasErrors('category')}" th:errors="*{category}"></small>
-            </label>
-
-            <label>
-                <span>Descripcion</span>
-                <input type="text" th:field="*{description}" placeholder="Detalle del movimiento">
-                <small class="field-error" th:if="${#fields.hasErrors('description')}" th:errors="*{description}"></small>
-            </label>
-
-            <div class="two-columns">
-                <label>
-                    <span>Monto</span>
-                    <input type="number" step="0.01" min="0.01" th:field="*{amount}" placeholder="0.00">
-                    <small class="field-error" th:if="${#fields.hasErrors('amount')}" th:errors="*{amount}"></small>
-                </label>
-
-                <label>
-                    <span>Fecha</span>
-                    <input type="date" th:field="*{entryDate}">
-                    <small class="field-error" th:if="${#fields.hasErrors('entryDate')}" th:errors="*{entryDate}"></small>
-                </label>
+<main class="dashboard-layout">
+    <section class="main-column">
+        <section class="panel hero-panel">
+            <div class="hero-summary">
+                <div>
+                    <p class="eyebrow">Vista general</p>
+                    <h2 class="hero-title">Tu salud financiera del mes</h2>
+                    <p class="subtle">Tendencia reciente, balance actual y puntos que necesitan atencion sin perderte en demasiados bloques.</p>
+                </div>
+                <div class="hero-chip-row">
+                    <span class="hero-chip">6 meses de tendencia</span>
+                    <span class="hero-chip" th:text="${summary.monthClosed ? 'Mes cerrado' : 'Mes abierto'}">Estado</span>
+                </div>
             </div>
-
-            <button type="submit" class="btn primary">Guardar movimiento</button>
-        </form>
-    </section>
-
-    <section class="panel panel-summary">
-        <div class="panel-heading">
-            <p class="eyebrow" th:text="${summary.period}">2026-03</p>
-            <h2>Resumen del mes</h2>
-        </div>
-
-        <div class="metrics">
-            <article class="metric income">
-                <span>Ingresos</span>
-                <strong th:text="${'S/ ' + #numbers.formatDecimal(summary.income, 1, 'COMMA', 2, 'POINT')}">S/ 0.00</strong>
-            </article>
-            <article class="metric expense">
-                <span>Gastos</span>
-                <strong th:text="${'S/ ' + #numbers.formatDecimal(summary.expense, 1, 'COMMA', 2, 'POINT')}">S/ 0.00</strong>
-            </article>
-            <article class="metric balance">
-                <span>Balance</span>
-                <strong th:text="${'S/ ' + #numbers.formatDecimal(summary.balance, 1, 'COMMA', 2, 'POINT')}">S/ 0.00</strong>
-            </article>
-        </div>
-
-        <div class="category-block">
-            <h3>Gastos por categoria</h3>
-            <div th:if="${#lists.isEmpty(summary.expensesByCategory)}" class="empty-state">
-                No hay gastos registrados en este mes.
-            </div>
-            <div th:unless="${#lists.isEmpty(summary.expensesByCategory)}" class="category-list">
-                <article class="category-item" th:each="item : ${summary.expensesByCategory}">
-                    <span th:text="${item.category}">Categoria</span>
-                    <strong th:text="${'S/ ' + #numbers.formatDecimal(item.total, 1, 'COMMA', 2, 'POINT')}">S/ 0.00</strong>
+            <div class="metrics">
+                <article class="metric income">
+                    <span>Ingresos</span>
+                    <strong th:text="${'S/ ' + #numbers.formatDecimal(summary.income,1,'COMMA',2,'POINT')}">S/ 0.00</strong>
+                </article>
+                <article class="metric expense">
+                    <span>Gastos</span>
+                    <strong th:text="${'S/ ' + #numbers.formatDecimal(summary.expense,1,'COMMA',2,'POINT')}">S/ 0.00</strong>
+                </article>
+                <article class="metric balance">
+                    <span>Balance</span>
+                    <strong th:text="${'S/ ' + #numbers.formatDecimal(summary.balance,1,'COMMA',2,'POINT')}">S/ 0.00</strong>
                 </article>
             </div>
-        </div>
-    </section>
+            <div class="trend-grid">
+                <article class="trend-card" th:each="point : ${summary.trend}">
+                    <p th:text="${point.label}">03/26</p>
+                    <div class="trend-bars">
+                        <div class="bar income-bar" th:style="${'height:' + point.incomeHeight + 'px'}"></div>
+                        <div class="bar expense-bar" th:style="${'height:' + point.expenseHeight + 'px'}"></div>
+                    </div>
+                    <small th:text="${'Bal. S/ ' + #numbers.formatDecimal(point.balance,1,'COMMA',2,'POINT')}">Bal.</small>
+                </article>
+            </div>
+        </section>
 
-    <section class="panel panel-history">
-        <div class="panel-heading">
-            <p class="eyebrow">Movimientos recientes</p>
-            <h2>Ultimos 10 registros</h2>
-        </div>
-
-        <div th:if="${#lists.isEmpty(summary.recentEntries)}" class="empty-state">
-            Aun no tienes movimientos. Registra el primero en el formulario.
-        </div>
-
-        <div th:unless="${#lists.isEmpty(summary.recentEntries)}" class="history-list">
-            <article class="history-item" th:each="entry : ${summary.recentEntries}">
+        <section class="panel section-panel">
+            <div class="panel-heading split">
                 <div>
-                    <p class="history-title" th:text="${entry.description}">Descripcion</p>
-                    <p class="history-meta">
-                        <span th:text="${entry.category}">Categoria</span>
-                        <span>-</span>
-                        <span th:text="${entry.entryDate}">2026-03-19</span>
-                    </p>
+                    <p class="eyebrow">Movimientos</p>
+                    <h2 th:text="${entryForm.id == null ? 'Registrar movimiento' : 'Editar movimiento'}">Registrar</h2>
                 </div>
-                <strong th:classappend="${entry.type.name() == 'INGRESO'} ? ' positive' : ' negative'"
-                        th:text="${(entry.type.name() == 'INGRESO' ? '+ S/ ' : '- S/ ') + #numbers.formatDecimal(entry.amount, 1, 'COMMA', 2, 'POINT')}">
-                    S/ 0.00
-                </strong>
-            </article>
-        </div>
+                <a class="btn ghost" th:if="${entryForm.id != null}" th:href="@{/dashboard(period=${selectedPeriod})}">Cancelar edicion</a>
+            </div>
+            <form th:action="@{/entries}" th:object="${entryForm}" method="post" class="stack compact card-form">
+                <input type="hidden" th:field="*{id}">
+                <div class="three-columns">
+                    <label>
+                        <span>Tipo</span>
+                        <select th:field="*{type}">
+                            <option th:each="type : ${entryTypes}" th:value="${type}" th:text="${type}"></option>
+                        </select>
+                    </label>
+                    <label>
+                        <span>Cuenta</span>
+                        <select th:field="*{accountId}">
+                            <option th:each="account : ${accounts}" th:value="${account.id}" th:text="${account.name}"></option>
+                        </select>
+                    </label>
+                    <label>
+                        <span>Fecha</span>
+                        <input type="date" th:field="*{entryDate}">
+                    </label>
+                </div>
+                <div class="three-columns">
+                    <label>
+                        <span>Categoria</span>
+                        <input type="text" th:field="*{category}" placeholder="Comida, Sueldo, Transporte">
+                    </label>
+                    <label>
+                        <span>Descripcion</span>
+                        <input type="text" th:field="*{description}" placeholder="Detalle del movimiento">
+                    </label>
+                    <label>
+                        <span>Monto</span>
+                        <input type="number" th:field="*{amount}" step="0.01" min="0.01">
+                    </label>
+                </div>
+                <button type="submit" class="btn primary" th:text="${entryForm.id == null ? 'Guardar movimiento' : 'Actualizar movimiento'}">Guardar</button>
+            </form>
+        </section>
+
+        <section class="panel section-panel">
+            <div class="panel-heading split">
+                <div>
+                    <p class="eyebrow">Historial avanzado</p>
+                    <h2>Filtros, edicion, borrado y exportacion</h2>
+                </div>
+                <div class="actions-inline">
+                    <a class="btn ghost" th:href="@{/exports/entries.csv(fromDate=${filterForm.fromDate},toDate=${filterForm.toDate},category=${filterForm.category},type=${filterForm.type},accountId=${filterForm.accountId},minAmount=${filterForm.minAmount},maxAmount=${filterForm.maxAmount},q=${filterForm.q})}">Excel CSV</a>
+                    <a class="btn ghost" th:href="@{/exports/entries.pdf(fromDate=${filterForm.fromDate},toDate=${filterForm.toDate},category=${filterForm.category},type=${filterForm.type},accountId=${filterForm.accountId},minAmount=${filterForm.minAmount},maxAmount=${filterForm.maxAmount},q=${filterForm.q})}">PDF</a>
+                </div>
+            </div>
+            <form th:action="@{/dashboard}" method="get" th:object="${filterForm}" class="stack compact card-form">
+                <input type="hidden" name="period" th:value="${selectedPeriod}">
+                <div class="filter-grid">
+                    <label><span>Desde</span><input type="date" th:field="*{fromDate}"></label>
+                    <label><span>Hasta</span><input type="date" th:field="*{toDate}"></label>
+                    <label><span>Categoria</span><input type="text" th:field="*{category}"></label>
+                    <label><span>Tipo</span>
+                        <select th:field="*{type}">
+                            <option value="">Todos</option>
+                            <option th:each="type : ${entryTypes}" th:value="${type}" th:text="${type}"></option>
+                        </select>
+                    </label>
+                    <label><span>Cuenta</span>
+                        <select th:field="*{accountId}">
+                            <option value="">Todas</option>
+                            <option th:each="account : ${accounts}" th:value="${account.id}" th:text="${account.name}"></option>
+                        </select>
+                    </label>
+                    <label><span>Monto min</span><input type="number" step="0.01" th:field="*{minAmount}"></label>
+                    <label><span>Monto max</span><input type="number" step="0.01" th:field="*{maxAmount}"></label>
+                    <label class="wide"><span>Buscar</span><input type="text" th:field="*{q}" placeholder="categoria, descripcion o cuenta"></label>
+                </div>
+                <button type="submit" class="btn primary">Aplicar filtros</button>
+            </form>
+            <div class="table-shell">
+                <table>
+                    <thead>
+                    <tr><th>Fecha</th><th>Tipo</th><th>Cuenta</th><th>Categoria</th><th>Descripcion</th><th>Monto</th><th>Acciones</th></tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(summary.filteredEntries)}"><td colspan="7">No hay movimientos con esos filtros.</td></tr>
+                    <tr th:each="entry : ${summary.filteredEntries}">
+                        <td th:text="${entry.entryDate}">2026-03-20</td>
+                        <td th:text="${entry.type}">GASTO</td>
+                        <td><span class="badge" th:style="${'background:' + entry.accountColor}" th:text="${entry.accountName}">Cuenta</span></td>
+                        <td th:text="${entry.category}">Cat</td>
+                        <td th:text="${entry.description}">Desc</td>
+                        <td th:text="${'S/ ' + #numbers.formatDecimal(entry.amount,1,'COMMA',2,'POINT')}">S/ 0.00</td>
+                        <td>
+                            <div class="actions-inline">
+                                <a class="btn tiny ghost" th:href="@{/dashboard(period=${selectedPeriod},editEntryId=${entry.id},fromDate=${filterForm.fromDate},toDate=${filterForm.toDate},category=${filterForm.category},type=${filterForm.type},accountId=${filterForm.accountId},minAmount=${filterForm.minAmount},maxAmount=${filterForm.maxAmount},q=${filterForm.q})}">Editar</a>
+                                <form th:action="@{'/entries/' + ${entry.id} + '/delete'}" method="post">
+                                    <input type="hidden" name="period" th:value="${selectedPeriod}">
+                                    <button type="submit" class="btn tiny danger" th:disabled="${summary.monthClosed}">Borrar</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="double-panels">
+            <section class="panel section-panel">
+                <div class="panel-heading"><p class="eyebrow">Presupuestos</p><h2>Limites del mes</h2></div>
+                <form th:action="@{/budgets}" th:object="${budgetForm}" method="post" class="stack compact card-form">
+                    <div class="three-columns">
+                        <label><span>Mes</span><input type="month" th:field="*{period}"></label>
+                        <label><span>Categoria</span><input type="text" th:field="*{category}"></label>
+                        <label><span>Limite</span><input type="number" step="0.01" th:field="*{limitAmount}"></label>
+                    </div>
+                    <button type="submit" class="btn primary">Guardar presupuesto</button>
+                </form>
+                <div class="list-card" th:if="${#lists.isEmpty(summary.budgets)}">Aun no tienes presupuestos para este mes.</div>
+                <div class="list-card" th:each="budget : ${summary.budgets}">
+                    <div>
+                        <strong th:text="${budget.category}">Categoria</strong>
+                        <p th:text="${'Gastado: S/ ' + #numbers.formatDecimal(budget.spent,1,'COMMA',2,'POINT') + ' de S/ ' + #numbers.formatDecimal(budget.limitAmount,1,'COMMA',2,'POINT')}">Gastado</p>
+                    </div>
+                    <span th:classappend="${budget.exceeded} ? ' negative' : ' positive'" th:text="${budget.exceeded ? 'Excedido' : 'Restante S/ ' + #numbers.formatDecimal(budget.remaining,1,'COMMA',2,'POINT')}">Estado</span>
+                </div>
+            </section>
+
+            <section class="panel section-panel">
+                <div class="panel-heading"><p class="eyebrow">Metas</p><h2>Ahorro y avance</h2></div>
+                <form th:action="@{/goals(period=${selectedPeriod})}" th:object="${goalForm}" method="post" class="stack compact card-form">
+                    <input type="hidden" th:field="*{id}">
+                    <div class="three-columns">
+                        <label><span>Meta</span><input type="text" th:field="*{name}"></label>
+                        <label><span>Objetivo</span><input type="number" step="0.01" th:field="*{targetAmount}"></label>
+                        <label><span>Actual</span><input type="number" step="0.01" th:field="*{currentAmount}"></label>
+                    </div>
+                    <label><span>Fecha objetivo</span><input type="date" th:field="*{targetDate}"></label>
+                    <button type="submit" class="btn primary">Guardar meta</button>
+                </form>
+                <div class="list-card" th:if="${#lists.isEmpty(summary.goals)}">Aun no tienes metas registradas.</div>
+                <div class="goal-card" th:each="goal : ${summary.goals}">
+                    <div class="goal-row"><strong th:text="${goal.name}">Meta</strong><span th:text="${goal.progressPercent + '%'}">0%</span></div>
+                    <div class="progress"><span th:style="${'width:' + goal.progressPercent + '%'}"></span></div>
+                    <p th:text="${'S/ ' + #numbers.formatDecimal(goal.currentAmount,1,'COMMA',2,'POINT') + ' de S/ ' + #numbers.formatDecimal(goal.targetAmount,1,'COMMA',2,'POINT')}">avance</p>
+                </div>
+            </section>
+        </section>
+
+        <section class="double-panels">
+            <section class="panel section-panel">
+                <div class="panel-heading"><p class="eyebrow">Prestamos</p><h2>Entre ustedes dos</h2></div>
+                <form th:action="@{/loans(period=${selectedPeriod})}" th:object="${loanForm}" method="post" class="stack compact card-form">
+                    <div class="three-columns">
+                        <label><span>Tipo</span>
+                            <select th:field="*{direction}">
+                                <option th:value="${T(com.finanzas.app.model.LoanDirection).YO_PRESTE}">Yo preste</option>
+                                <option th:value="${T(com.finanzas.app.model.LoanDirection).ME_PRESTARON}">Me prestaron</option>
+                            </select>
+                        </label>
+                        <label><span>Titulo</span><input type="text" th:field="*{title}"></label>
+                        <label><span>Persona</span><input type="text" th:field="*{counterparty}"></label>
+                    </div>
+                    <div class="three-columns">
+                        <label><span>Monto</span><input type="number" step="0.01" th:field="*{principalAmount}"></label>
+                        <label><span>Inicio</span><input type="date" th:field="*{startDate}"></label>
+                        <label><span>Vence</span><input type="date" th:field="*{dueDate}"></label>
+                    </div>
+                    <label><span>Notas</span><input type="text" th:field="*{notes}"></label>
+                    <button type="submit" class="btn primary">Registrar prestamo</button>
+                </form>
+                <form th:action="@{/loan-payments(period=${selectedPeriod})}" th:object="${loanPaymentForm}" method="post" class="stack compact subform">
+                    <div class="three-columns">
+                        <label><span>Prestamo</span>
+                            <select th:field="*{loanId}">
+                                <option value="">Selecciona</option>
+                                <option th:each="loan : ${loans}" th:value="${loan.id}" th:text="${loan.title + ' - ' + loan.counterparty}"></option>
+                            </select>
+                        </label>
+                        <label><span>Pago</span><input type="number" step="0.01" th:field="*{amount}"></label>
+                        <label><span>Fecha</span><input type="date" th:field="*{paymentDate}"></label>
+                    </div>
+                    <label><span>Notas</span><input type="text" th:field="*{notes}"></label>
+                    <button type="submit" class="btn ghost">Registrar pago parcial</button>
+                </form>
+                <div class="list-card" th:if="${#lists.isEmpty(summary.loans)}">Aun no tienes prestamos registrados.</div>
+                <div class="list-card" th:each="loan : ${summary.loans}">
+                    <div>
+                        <strong th:text="${loan.title + ' · ' + loan.counterparty}">Prestamo</strong>
+                        <p th:text="${loan.direction == T(com.finanzas.app.model.LoanDirection).YO_PRESTE ? 'Yo preste' : 'Me prestaron'}">Tipo</p>
+                    </div>
+                    <div>
+                        <p th:text="${'Pendiente S/ ' + #numbers.formatDecimal(loan.outstandingAmount,1,'COMMA',2,'POINT')}">Pendiente</p>
+                        <span th:text="${loan.statusLabel}">Estado</span>
+                    </div>
+                </div>
+            </section>
+
+            <section class="panel section-panel">
+                <div class="panel-heading"><p class="eyebrow">Cuentas</p><h2>Saldo por origen</h2></div>
+                <form th:action="@{/accounts(period=${selectedPeriod})}" th:object="${accountForm}" method="post" class="stack compact card-form">
+                    <div class="three-columns">
+                        <label><span>Nombre</span><input type="text" th:field="*{name}"></label>
+                        <label><span>Tipo</span>
+                            <select th:field="*{type}">
+                                <option th:each="type : ${T(com.finanzas.app.model.AccountType).values()}" th:value="${type}" th:text="${type}"></option>
+                            </select>
+                        </label>
+                        <label><span>Color</span><input type="color" th:field="*{color}"></label>
+                    </div>
+                    <button type="submit" class="btn primary">Crear cuenta</button>
+                </form>
+                <div class="list-card" th:each="account : ${summary.accountBalances}">
+                    <div class="goal-row">
+                        <strong><span class="dot" th:style="${'background:' + account.color}"></span><span th:text="${account.name}">Cuenta</span></strong>
+                        <span th:text="${account.type}">TIPO</span>
+                    </div>
+                    <p th:text="${'Saldo S/ ' + #numbers.formatDecimal(account.balance,1,'COMMA',2,'POINT')}">Saldo</p>
+                </div>
+            </section>
+        </section>
     </section>
+
+    <aside class="side-column">
+        <section class="panel side-panel">
+            <div class="panel-heading"><p class="eyebrow">Top categorias</p><h2>Las que mas pesan</h2></div>
+            <div class="list-card" th:if="${#lists.isEmpty(summary.expensesByCategory)}">Aun no hay gastos este mes.</div>
+            <div class="list-card" th:each="item : ${summary.expensesByCategory}">
+                <strong th:text="${item.category}">Categoria</strong>
+                <span th:text="${'S/ ' + #numbers.formatDecimal(item.total,1,'COMMA',2,'POINT')}">S/ 0.00</span>
+            </div>
+        </section>
+    </aside>
 </main>
 </body>
 </html>
+
+

@@ -10,10 +10,12 @@ import org.springframework.stereotype.Service;
 public class UserService {
     private final UserRepository userRepository;
     private final PasswordService passwordService;
+    private final FinanceService financeService;
 
-    public UserService(UserRepository userRepository, PasswordService passwordService) {
+    public UserService(UserRepository userRepository, PasswordService passwordService, FinanceService financeService) {
         this.userRepository = userRepository;
         this.passwordService = passwordService;
+        this.financeService = financeService;
     }
 
     public User register(RegisterForm form) {
@@ -22,12 +24,9 @@ public class UserService {
             throw new IllegalArgumentException("Ese correo ya esta registrado.");
         }
 
-        User user = new User(
-                form.getName().trim(),
-                normalizedEmail,
-                passwordService.hash(form.getPassword())
-        );
-        return userRepository.save(user);
+        User user = userRepository.save(new User(form.getName().trim(), normalizedEmail, passwordService.hash(form.getPassword())));
+        financeService.ensureDefaultAccount(user);
+        return user;
     }
 
     public User authenticate(LoginForm form) {
@@ -39,12 +38,12 @@ public class UserService {
             throw new IllegalArgumentException("Correo o contrasena incorrectos.");
         }
 
+        financeService.ensureDefaultAccount(user);
         return user;
     }
 
     public User findById(Long id) {
-        return userRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado."));
+        return userRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado."));
     }
 
     private String normalizeEmail(String email) {

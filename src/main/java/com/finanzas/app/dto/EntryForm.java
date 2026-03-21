@@ -11,8 +11,13 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 public class EntryForm {
+    private Long id;
+
     @NotNull(message = "Selecciona si es ingreso o gasto.")
     private EntryType type = EntryType.GASTO;
+
+    @NotNull(message = "Selecciona una cuenta.")
+    private Long accountId;
 
     @NotBlank(message = "Ingresa una categoria.")
     @Size(max = 60, message = "La categoria es demasiado larga.")
@@ -30,43 +35,18 @@ public class EntryForm {
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate entryDate = LocalDate.now();
 
-    public EntryType getType() {
-        return type;
-    }
-
-    public void setType(EntryType type) {
-        this.type = type;
-    }
-
-    public String getCategory() {
-        return category;
-    }
-
-    public void setCategory(String category) {
-        this.category = category;
-    }
-
-    public String getDescription() {
-        return description;
-    }
-
-    public void setDescription(String description) {
-        this.description = description;
-    }
-
-    public BigDecimal getAmount() {
-        return amount;
-    }
-
-    public void setAmount(BigDecimal amount) {
-        this.amount = amount;
-    }
-
-    public LocalDate getEntryDate() {
-        return entryDate;
-    }
-
-    public void setEntryDate(LocalDate entryDate) {
-        this.entryDate = entryDate;
-    }
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+    public EntryType getType() { return type; }
+    public void setType(EntryType type) { this.type = type; }
+    public Long getAccountId() { return accountId; }
+    public void setAccountId(Long accountId) { this.accountId = accountId; }
+    public String getCategory() { return category; }
+    public void setCategory(String category) { this.category = category; }
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
+    public BigDecimal getAmount() { return amount; }
+    public void setAmount(BigDecimal amount) { this.amount = amount; }
+    public LocalDate getEntryDate() { return entryDate; }
+    public void setEntryDate(LocalDate entryDate) { this.entryDate = entryDate; }
 }
